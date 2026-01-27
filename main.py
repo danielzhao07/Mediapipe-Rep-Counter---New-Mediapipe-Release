@@ -3,7 +3,7 @@ import mediapipe as mp # Google's mediapipe library for pose detection
 import numpy as np # numpy library
 import cv2 as cv # camera, image and frame processing, drawing
 import angles # file to calculate angles made my mouvement
-import time # needed for time stamps
+import time # 3needed for time stamps
 
 # MediaPipe Tasks API shortcuts (less typing)
 BaseOptions = mp.tasks.BaseOptions # basic settings for file path
@@ -115,10 +115,41 @@ base_options = BaseOptions(model_asset_path=MODEL_PATH) # create base options wi
 options = PoseLandmarkerOptions( # configure the options
     base_options=base_options, # file path
     running_mode=VisionRunningMode.LIVE_STREAM, # set running mode to live video (webcam)
-    min_pose_detection_confidence=0.5, # only detect poses if 50%+ confident
-    min_tracking_confidence=0.5, # only track if 50%+ confident
+    min_pose_detection_confidence=0.7, # only detect poses if 70%+ confident
+    min_pose_presence_confidence=0.7, # only consider a person present if 70%+ confident
+    min_tracking_confidence=0.7, # only track if 70%+ confident
     result_callback=result_callback # tell mp to call this function when results are ready
 )
+
+def rep_exercise(landmark_1, landmark_2, landmark_3):
+    # Get coordinates (specifically x and y coords)
+    joint_1 = [landmarks[landmark_1].x, landmarks[landmark_1].y] # store x and y coordinate of the left shoulder in a list
+    joint_2 = [landmarks[landmark_2].x, landmarks[landmark_2].y] # store x and y coordinate of the elbow in a list
+    joint_3 = [landmarks[landmark_3].x, landmarks[landmark_3].y] # store x and y coordinate of the wrist in a list
+
+    # Calculate angle between the 3 landmarks
+    angle = angles.calculate_angle(joint_1, joint_2, joint_3) # angle is measured at the elbow
+
+    # Visualize Angle on screen
+    cv.putText(image, str(int(angle)),
+                tuple(np.multiply(joint_2, [640, 480]).astype(int)),
+                cv.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2, cv.LINE_AA)
+    # ^ use cv2 putText method: pass in image, angle by converting to string, determine where positioning is (multiply elbow coordinate and dimensions of webcam) (convert to int then tuple, tuple holds x and y coordinate based on the webcam video)
+    # font type, font size, colour of font (white), line width, line type
+
+    return angle
+
+def rep_logic(min, max, angle):
+    global stage, counter # needed so we modify the global variables, not create local ones
+    # Curl counter logic
+    if angle > max: # if angle is greater than 160 (max), then down position
+        stage = 'down'
+    if angle < min and stage == 'down': # if angle is less than 30 (min) and stage is currently in down position
+        stage = 'up' # reset to up
+        counter += 1 # count 1 rep
+        print(counter)
+
+    return stage, counter
 
 # with, as ensures cleanup when done. pose is the detector object
 with PoseLandmarker.create_from_options(options) as pose: # set up new instance of mediapipe feed, access Pose estimation model. leverage as the variable pose
@@ -144,28 +175,33 @@ with PoseLandmarker.create_from_options(options) as pose: # set up new instance 
             if latest_result and latest_result.pose_landmarks: # if there is a PoseLandmarkerResult object and if there is at least a person, continue
                 landmarks = latest_result.pose_landmarks[0] # variable to hold landmarks, 0 gets first person detected
 
-                # Get coordinates (specifically x and y coords)
-                shoulder = [landmarks[PoseLandmark.LEFT_SHOULDER].x, landmarks[PoseLandmark.LEFT_SHOULDER].y] # store x and y coordinate of the left shoulder in a list
-                elbow = [landmarks[PoseLandmark.LEFT_ELBOW].x, landmarks[PoseLandmark.LEFT_ELBOW].y] # store x and y coordinate of the elbow in a list
-                wrist = [landmarks[PoseLandmark.LEFT_WRIST].x, landmarks[PoseLandmark.LEFT_WRIST].y] # store x and y coordinate of the wrist in a list
+                angle = rep_exercise(PoseLandmark.LEFT_SHOULDER, PoseLandmark.LEFT_ELBOW, PoseLandmark.LEFT_WRIST)
 
-                # Calculate angle between the 3 landmarks
-                angle = angles.calculate_angle(shoulder, elbow, wrist) # angle is measured at the elbow
+                stage, counter = rep_logic(120, 160, angle) # min, max, angle
 
-                # Visualize Angle on screen
-                cv.putText(image, str(int(angle)),
-                           tuple(np.multiply(elbow, [640, 480]).astype(int)),
-                           cv.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2, cv.LINE_AA)
-                # ^ use cv2 putText method: pass in image, angle by converting to string, determine where positioning is (multiply elbow coordinate and dimensions of webcam) (convert to int then tuple, tuple holds x and y coordinate based on the webcam video)
-                # font type, font size, colour of font (white), line width, line type
 
-                # Curl counter logic
-                if angle > 160: # if angle is greater than 160, then down position
-                    stage = 'down'
-                if angle < 30 and stage == 'down': # if angle is less than 30 and stage is currently in down position
-                    stage = 'up' # reset to up
-                    counter += 1 # count 1 rep
-                    print(counter)
+                # # Get coordinates (specifically x and y coords)
+                # shoulder = [landmarks[PoseLandmark.LEFT_SHOULDER].x, landmarks[PoseLandmark.LEFT_SHOULDER].y] # store x and y coordinate of the left shoulder in a list
+                # elbow = [landmarks[PoseLandmark.LEFT_ELBOW].x, landmarks[PoseLandmark.LEFT_ELBOW].y] # store x and y coordinate of the elbow in a list
+                # wrist = [landmarks[PoseLandmark.LEFT_WRIST].x, landmarks[PoseLandmark.LEFT_WRIST].y] # store x and y coordinate of the wrist in a list
+
+                # # Calculate angle between the 3 landmarks
+                # angle = angles.calculate_angle(shoulder, elbow, wrist) # angle is measured at the elbow
+
+                # # Visualize Angle on screen
+                # cv.putText(image, str(int(angle)),
+                #            tuple(np.multiply(elbow, [640, 480]).astype(int)),
+                #            cv.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2, cv.LINE_AA)
+                # # ^ use cv2 putText method: pass in image, angle by converting to string, determine where positioning is (multiply elbow coordinate and dimensions of webcam) (convert to int then tuple, tuple holds x and y coordinate based on the webcam video)
+                # # font type, font size, colour of font (white), line width, line type
+
+                # # Curl counter logic
+                # if angle > 160: # if angle is greater than 160, then down position
+                #     stage = 'down'
+                # if angle < 30 and stage == 'down': # if angle is less than 30 and stage is currently in down position
+                #     stage = 'up' # reset to up
+                #     counter += 1 # count 1 rep
+                #     print(counter)
 
         except:
             pass # pass if no detections or error / step out of loop. prevents program from crashing
